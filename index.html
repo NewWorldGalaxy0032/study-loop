@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study Loop</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #17233a; background: #eef3f8; }
+    body { margin: 0; padding: 2rem 1rem; }
+    main { max-width: 42rem; margin: auto; }
+    h1, h2 { margin-bottom: .4rem; }
+    .card { background: white; border: 1px solid #ccd8e6; border-radius: 1rem; padding: 1.4rem; margin: 1rem 0; box-shadow: 0 8px 24px #17233a12; }
+    #clock { font-size: clamp(3rem, 12vw, 5rem); font-weight: 700; font-variant-numeric: tabular-nums; margin: .5rem 0; }
+    button, input { font: inherit; padding: .55rem .7rem; border-radius: .5rem; border: 1px solid #8294ad; }
+    button { cursor: pointer; background: #2055a4; color: white; }
+    :focus-visible { outline: 3px solid #e58416; outline-offset: 2px; }
+    #minutes { width: 5rem; }
+    ul { list-style: none; padding: 0; }
+    li { display: flex; gap: .7rem; align-items: center; padding: .5rem 0; }
+    li label { flex: 1; overflow-wrap: anywhere; }
+    li.done span { text-decoration: line-through; color: #55657a; }
+  </style>
+</head>
+<body><main>
+<header><h1>Study Loop</h1><p>A little space to focus on one thing at a time.</p></header>
+<section class="card" aria-labelledby="timerHeading">
+<h2 id="timerHeading">Focus timer</h2>
+<label for="minutes">Session length in minutes (1–180)</label>
+<input id="minutes" type="number" min="1" max="180" step="1" value="25">
+<div id="clock" role="timer" aria-label="Time remaining">25:00</div>
+<div><button id="start" type="button">Start</button> <button id="pause" type="button">Pause</button> <button id="reset" type="button">Reset</button></div>
+<p id="status" role="status">Ready when you are.</p>
+<p>Changing the length resets the timer. Keep this page open during a session.</p>
+</section>
+<section class="card" aria-labelledby="taskHeading">
+<h2 id="taskHeading">Tasks</h2>
+<form id="taskForm"><label for="taskInput">New task</label><input id="taskInput" maxlength="200" required><button type="submit">Add</button></form>
+<ul id="tasks"></ul>
+<p>Tasks stay in this browser when storage is available. Clearing site data removes them.</p>
+</section></main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let remaining = 25 * 60;
+let deadline = 0;
+let ticker = null;
+function duration() {
+  const n = Math.floor(Number($("minutes").value));
+  const value = Number.isFinite(n) ? Math.min(180, Math.max(1, n)) : 25;
+  $("minutes").value = value; return value * 60;
+}
+function draw() { const s = Math.max(0, remaining); $("clock").textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); }
+function tick() { remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); draw(); if (!remaining) { clearInterval(ticker); ticker = null; $("status").textContent = "Session complete."; } }
+function reset() { clearInterval(ticker); ticker = null; remaining = duration(); draw(); $("status").textContent = "Ready when you are."; }
+$("reset").onclick = reset; $("minutes").onchange = reset;
+$("start").onclick = () => { if (ticker !== null) return; if (!remaining) remaining = duration(); draw(); deadline = Date.now() + remaining * 1000; ticker = setInterval(tick, 250); $("status").textContent = "Focus session running."; };
+$("pause").onclick = () => { if (ticker === null) return; tick(); if (ticker === null) return; clearInterval(ticker); ticker = null; $("status").textContent = "Paused."; };
+reset();
+let items = [];
+try { items = JSON.parse(localStorage.getItem("study-loop-tasks") || "[]"); } catch {}
+if (!Array.isArray(items)) items = [];
+function save() { try { localStorage.setItem("study-loop-tasks", JSON.stringify(items)); } catch {} }
+function render() {
+  $("tasks").replaceChildren();
+  items.forEach((item, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = '<label><input type="checkbox"><span></span></label><button type="button">Delete</button>';
+    const [box, span, del] = li.querySelectorAll("input, span, button");
+    box.checked = !!item.done; span.textContent = item.text; li.className = box.checked ? "done" : "";
+    box.onchange = () => { item.done = box.checked; li.className = box.checked ? "done" : ""; save(); };
+    del.setAttribute("aria-label", "Delete " + item.text);
+    del.onclick = () => { items.splice(i, 1); save(); render(); };
+    $("tasks").append(li);
+  });
+}
+$("taskForm").onsubmit = e => { e.preventDefault(); const input = $("taskInput"), value = input.value.trim(); if (!value) return; items.push({text: value, done: false}); input.value = ""; save(); render(); input.focus(); };
+render();
+</script></body></html>
